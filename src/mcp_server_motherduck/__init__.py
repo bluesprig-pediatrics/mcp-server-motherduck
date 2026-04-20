@@ -119,6 +119,18 @@ logging.basicConfig(level=logging.INFO, format="[motherduck] %(levelname)s - %(m
     envvar="MCP_MOTHERDUCK_CONNECTION_PARAMETERS",
     help="Additional MotherDuck connection string parameters in key=value format separated by &.",
 )
+@click.option(
+    "--sanitize-results/--no-sanitize-results",
+    default=False,
+    envvar="MCP_SANITIZE_RESULTS",
+    help="Enable Presidio PHI sanitization on tool responses. Off by default.",
+)
+@click.option(
+    "--sanitize-policy",
+    default=None,
+    envvar="MCP_SANITIZE_POLICY",
+    help="Path to a YAML policy file overriding sanitization defaults.",
+)
 # Backwards compatibility aliases (deprecated)
 @click.option(
     "--saas-mode",
@@ -155,6 +167,8 @@ def main(
     init_sql: str | None,
     allow_switch_databases: bool,
     motherduck_connection_parameters: str | None,
+    sanitize_results: bool,
+    sanitize_policy: str | None,
     # Deprecated args
     saas_mode: bool,
     read_only: bool,
@@ -258,6 +272,8 @@ def main(
         init_sql=init_sql,
         allow_switch_databases=allow_switch_databases,
         motherduck_connection_parameters=motherduck_connection_parameters,
+        sanitize_results=sanitize_results,
+        sanitize_policy=sanitize_policy,
     )
 
     # Run the server with the appropriate transport

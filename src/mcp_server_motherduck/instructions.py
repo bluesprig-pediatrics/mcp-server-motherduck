@@ -108,6 +108,7 @@ def get_instructions(
     saas_mode: bool = False,
     db_path: str = ":memory:",
     allow_switch_databases: bool = False,
+    sanitize_results: bool = False,
 ) -> str:
     """
     Get server instructions with connection context.
@@ -117,6 +118,7 @@ def get_instructions(
         saas_mode: Whether MotherDuck is in SaaS mode
         db_path: The database path being used
         allow_switch_databases: Whether database switching is enabled
+        sanitize_results: Whether Presidio sanitization is active.
 
     Returns:
         Instructions string with context header
@@ -181,6 +183,22 @@ def get_instructions(
     elif allow_switch_databases and read_only:
         context_lines.append(
             "- You can switch to different existing databases, but cannot create new ones"
+        )
+
+    if sanitize_results:
+        context_lines.append("")
+        context_lines.append("### PHI Sanitization Active")
+        context_lines.append(
+            "- Tool responses are processed by Microsoft Presidio before being returned."
+        )
+        context_lines.append(
+            "- Detected ePHI values are replaced with placeholders (`<PERSON>`, `<EMAIL_ADDRESS>`, `<PHONE_NUMBER>`, `<US_SSN>`, etc.)."
+        )
+        context_lines.append(
+            "- Columns listed in the response's `sanitizedColumns` field had values modified."
+        )
+        context_lines.append(
+            "- Date/timestamp columns are truncated to year-start (`2024-01-01T00:00:00`); do not interpret the month/day/time as literal."
         )
 
     context = "## Server Configuration\n\n" + "\n".join(context_lines) + "\n\n"

@@ -1,0 +1,53 @@
+# Example Presidio sanitization policy for mcp-server-motherduck.
+#
+# All sections are optional; omit any section to use defaults.
+# See docs/superpowers/specs/2026-04-19-presidio-sanitization-design.md
+# for the full schema reference.
+
+# Overrides the default HIPAA-focused recognizer set. Replace semantics:
+# listing entities here REPLACES the default set. Omit to keep defaults.
+entities:
+  enabled:
+    - PERSON
+    - LOCATION
+    - DATE_TIME
+    - PHONE_NUMBER
+    - EMAIL_ADDRESS
+    - US_SSN
+    - MRN          # custom, defined below
+
+  custom:
+    - name: MRN
+      patterns:
+        - regex: 'MRN\s*[:=]?\s*\d{6,10}'
+          score: 0.9
+      context: [mrn, medical_record, patient_id]
+
+# Per-entity operator overrides. Default is `replace`.
+# Valid: replace, redact, mask, hash, year_only
+operators:
+  PERSON: replace
+  DATE_TIME: year_only
+  US_SSN: redact
+  MRN: mask
+
+# Columns to skip entirely (no sanitization scan).
+columns:
+  skip:
+    - status_code
+    - lab_numeric_result
+
+  # Columns whose values should be cast to string before Presidio analysis.
+  # Use for legacy schemas that store ePHI as numeric types.
+  coerce_to_string:
+    - patient_ssn
+    - contact_phone
+    - zip_code
+
+# Per-query memoization cache bound. LRU eviction.
+memoization:
+  maxsize: 10000
+
+# spaCy model. Default: en_core_web_lg. Override to en_core_web_sm for
+# non-regulated test environments (43 MB, faster, lower NER accuracy).
+model: en_core_web_lg

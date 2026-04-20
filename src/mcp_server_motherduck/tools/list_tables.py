@@ -5,6 +5,7 @@ List tables tool - List all tables and views in a database.
 from typing import Any
 
 from ..database import quote_sql_string
+from ..sanitization import sanitize_comment
 
 DESCRIPTION = (
     "List all tables and views in a database with their comments. "
@@ -16,6 +17,7 @@ def list_tables(
     db_client: Any,
     database: str | None = None,
     schema: str | None = None,
+    pipeline: Any = None,
 ) -> dict[str, Any]:
     """
     List all tables and views in a database.
@@ -69,7 +71,7 @@ def list_tables(
                 "schema": row[0],
                 "name": row[1],
                 "type": row[2],
-                "comment": row[3] if row[3] else None,
+                "comment": sanitize_comment(row[3], pipeline),
             }
             for row in rows
         ]

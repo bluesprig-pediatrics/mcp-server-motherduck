@@ -1,0 +1,22 @@
+entities:
+  enabled:
+    - PERSON
+    - EMAIL_ADDRESS
+    - US_SSN
+    - MRN
+  custom:
+    - name: MRN
+      patterns:
+        - regex: 'MRN\s*\d{6,10}'
+          score: 0.9
+      context: [mrn, medical_record]
+
+operators:
+  PERSON: replace
+  EMAIL_ADDRESS: replace
+  US_SSN: replace
+  MRN: redact
+
+columns:
+  coerce_to_string:
+    - patient_ssn

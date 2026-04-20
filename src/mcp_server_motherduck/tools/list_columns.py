@@ -5,6 +5,7 @@ List columns tool - List all columns of a table or view.
 from typing import Any
 
 from ..database import quote_sql_string
+from ..sanitization import sanitize_comment
 
 DESCRIPTION = (
     "List all columns of a table or view with their types and comments. "
@@ -17,6 +18,7 @@ def list_columns(
     db_client: Any,
     database: str | None = None,
     schema: str | None = None,
+    pipeline: Any = None,
 ) -> dict[str, Any]:
     """
     List all columns of a table or view.
@@ -26,6 +28,7 @@ def list_columns(
         db_client: DatabaseClient instance (injected by server)
         database: Database name (defaults to current database)
         schema: Schema name (defaults to current schema)
+        pipeline: Optional SanitizationPipeline for scrubbing sensitive data
 
     Returns:
         JSON-serializable dict with column list or error
@@ -63,7 +66,7 @@ def list_columns(
                 "name": row[0],
                 "type": row[1],
                 "nullable": bool(row[2]),
-                "comment": row[3] if row[3] else None,
+                "comment": sanitize_comment(row[3], pipeline),
             }
             for row in rows
         ]

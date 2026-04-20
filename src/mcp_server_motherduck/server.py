@@ -30,6 +30,25 @@ ASSETS_DIR = Path(__file__).parent / "assets"
 ICON_PATH = ASSETS_DIR / "duck_feet_square.png"
 
 
+def _build_sanitization_pipeline(policy_path: str | None):
+    """Import and construct the SanitizationPipeline. Kept lazy so users
+    without the sanitize extra don't pay the import cost."""
+    try:
+        from .sanitization import SanitizationPipeline, load_policy
+    except ImportError as e:
+        raise SystemExit(
+            "ERROR: --sanitize-results requires the 'sanitize' extra.\n"
+            "Install with: pip install 'mcp-server-motherduck[sanitize]'"
+        ) from e
+    policy = load_policy(policy_path)
+    pipeline = SanitizationPipeline(policy)
+    try:
+        pipeline.self_check()
+    except Exception as e:
+        raise SystemExit(f"ERROR: sanitization self-check failed: {e}") from e
+    return pipeline
+
+
 def create_mcp_server(
     db_path: str,
     motherduck_token: str | None = None,
@@ -43,6 +62,8 @@ def create_mcp_server(
     init_sql: str | None = None,
     allow_switch_databases: bool = False,
     motherduck_connection_parameters: str | None = None,
+    sanitize_results: bool = False,
+    sanitize_policy: str | None = None,
 ) -> FastMCP:
     """
     Create and configure the FastMCP server.
@@ -60,6 +81,8 @@ def create_mcp_server(
         init_sql: SQL file path or string to execute on startup
         allow_switch_databases: Enable the switch_database_connection tool
         motherduck_connection_parameters: Additional MotherDuck connection string parameters (e.g. "session_hint=mcp&dbinstance_inactivity_ttl=0s")
+        sanitize_results: Enable Presidio-based PHI sanitization of tool responses.
+        sanitize_policy: Optional path to a YAML policy file overriding defaults.
 
     Returns:
         Configured FastMCP server instance
@@ -79,12 +102,20 @@ def create_mcp_server(
         motherduck_connection_parameters=motherduck_connection_parameters,
     )
 
+    # Build sanitization pipeline if requested (fail-closed at startup)
+    pipeline = None
+    if sanitize_results:
+        logger.info("Initializing Presidio sanitization pipeline")
+        pipeline = _build_sanitization_pipeline(sanitize_policy)
+        logger.info("Sanitization pipeline ready")
+
     # Get instructions with connection context
     instructions = get_instructions(
         read_only=read_only,
         saas_mode=saas_mode,
         db_path=db_path,
         allow_switch_databases=allow_switch_databases,
+        sanitize_results=sanitize_results,
     )
 
     # Create server icon from local file
@@ -146,6 +177,18 @@ def create_mcp_server(
         if not result.get("success", True):
             # Raise exception so FastMCP marks as isError=True
             raise ValueError(json.dumps(result, indent=2, default=str))
+        if pipeline is not None:
+            import time
+
+            start = time.monotonic()
+            result = pipeline.sanitize_query_result(result)
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            hit_count = len(result.get("sanitizedColumns", []))
+            scan_count = len(result.get("columns", []))
+            logger.info(
+                f"Sanitized query result: {scan_count} cols scanned, "
+                f"{hit_count} had hits, took {elapsed_ms}ms"
+            )
         return json.dumps(result, indent=2, default=str)
 
     # Register list_databases tool
@@ -183,7 +226,7 @@ def create_mcp_server(
         Returns:
             JSON string with table/view list
         """
-        result = list_tables_fn(db_client, database, schema)
+        result = list_tables_fn(db_client, database, schema, pipeline=pipeline)
         return json.dumps(result, indent=2, default=str)
 
     # Register list_columns tool
@@ -205,7 +248,7 @@ def create_mcp_server(
         Returns:
             JSON string with column list
         """
-        result = list_columns_fn(table, db_client, database, schema)
+        result = list_columns_fn(table, db_client, database, schema, pipeline=pipeline)
         return json.dumps(result, indent=2, default=str)
 
     # Conditionally register switch_database_connection tool

@@ -167,6 +167,48 @@ gemini mcp add -s user -e motherduck_token=YOUR_TOKEN motherduck uvx mcp-server-
 
 All tools return JSON. Results are limited to 1024 rows / 50,000 chars by default (configurable via `--max-rows`, `--max-chars`).
 
+## Sanitizing PHI / deidentification
+
+The server can post-process tool responses through [Microsoft Presidio](https://microsoft.github.io/presidio/) to remove PHI / ePHI before values reach the MCP client (and therefore the LLM's context window). This is opt-in and off by default.
+
+### Install the sanitize extra
+
+```bash
+pip install 'mcp-server-motherduck[sanitize]'
+```
+
+This pulls in `presidio-analyzer`, `presidio-anonymizer`, `spacy` (with `en_core_web_lg`, ~750 MB), `pyyaml`, `cachetools`, and `google-re2`.
+
+### Quick start
+
+```bash
+mcp-server-motherduck --db-path md: --sanitize-results
+```
+
+With defaults enabled, the following entity types are detected and replaced with `<PLACEHOLDER>` tokens in query results and catalog-tool comments: `PERSON`, `LOCATION`, `DATE_TIME`, `PHONE_NUMBER`, `EMAIL_ADDRESS`, `US_SSN`, `US_DRIVER_LICENSE`, `CREDIT_CARD`, `URL`, `IP_ADDRESS`, `MEDICAL_LICENSE`. Dates/timestamps in `DATE`/`TIMESTAMP` columns are truncated to year-start.
+
+### Policy file (optional)
+
+For custom recognizers (MRN, beneficiary IDs, etc.), per-entity operator overrides, column skip/coerce lists, or model selection:
+
+```bash
+mcp-server-motherduck --db-path md: --sanitize-results --sanitize-policy /path/to/policy.yaml
+```
+
+See `examples/sanitize-policy.yaml` for a reference schema.
+
+### Important: what this is and isn't
+
+**This is:** defense-in-depth against *accidental* PHI exposure into LLM transcripts, HTTP proxy logs, and telemetry pipelines that downstream clients may retain.
+
+**This is not:** a security boundary against an adversarial client. An LLM (or a malicious user driving one) can evade Presidio via SQL transformations like `SELECT encode(patient_name, 'base64')`. Real mitigations against intentional exfiltration live at the DB layer (row-level security, view-based access control) — outside this feature's scope. Framing this as a security boundary will lead compliance teams to over-rely on it.
+
+### Performance notes
+
+- The first query after startup waits ~1-2 seconds while Presidio loads the spaCy model. Subsequent queries run at ~10-30 ms per unique short string (bounded LRU memoization across repeated values).
+- Numeric columns pass through by default. Legacy schemas storing ePHI as integers (SSN-as-BIGINT, MRN-as-INT) must enumerate those columns in `columns.coerce_to_string` in the policy file.
+- See `docs/superpowers/specs/2026-04-19-presidio-sanitization-design.md` for the full design, performance matrix, and v2 follow-up items.
+
 ## Securing for Production
 
 When giving third parties access to a self-hosted MCP server, **read-only mode alone is not sufficient** — it still allows access to the local filesystem, changing DuckDB settings, and other potentially sensitive operations.

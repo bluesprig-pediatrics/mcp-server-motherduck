@@ -45,3 +45,27 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.E2E_USER_1_AWS_SECRET_ACCESS_KEY }}
         run: |
           uv run pytest tests/e2e/ -v -m "not slow"
+
+  e2e-sanitize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Cache spaCy model
+        id: cache-spacy
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/spacy
+          key: spacy-en_core_web_lg-3.7.1
+
+      - name: Install dependencies including sanitize extra
+        run: uv sync --extra sanitize --extra dev
+
+      - name: Run sanitization tests
+        run: uv run pytest tests/unit/test_sanitization.py tests/e2e/test_sanitization.py -v
